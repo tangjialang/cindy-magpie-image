@@ -1,4 +1,9 @@
 const KV_LIMIT = 64 * 1024;
+const MODEL_CACHE_TTL_MS = 10 * 60 * 1000;
+let stateWriteQueue = Promise.resolve();
+let stateCache;
+let stateLoadPromise;
+const catalogMemoryCache = new Map();
 
 function textFromReply(reply) {
   const block = reply?.content?.find(item => item.type === 'text');
@@ -30,10 +35,11 @@ function splitModel(id) {
 async function updateNativeModelStatus(session, model) {
   if (!cindy.ui?.updateContribution) return;
   const title = model ? 'Magpie · ' + model : 'Magpie · default';
+  const value = model || 'default';
   const target = session ? { sessionId: session } : undefined;
   try {
     await cindy.ui.updateContribution('picker-button', () => ({ title }), target);
-    await cindy.ui.updateContribution('model-status', () => ({ title, visible: true }), target);
+    await cindy.ui.updateContribution('model-status', () => ({ title: 'Magpie Image', value, visible: true }), target);
   } catch { /* The picker and resolver remain usable when the host has no active consumer. */ }
 }
 
@@ -44,6 +50,17 @@ async function readState() {
   return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
 }
 
+async function getState() {
+  if (stateCache) return stateCache;
+  if (!stateLoadPromise) {
+    stateLoadPromise = readState().then(value => {
+      stateCache = value;
+      return value;
+    });
+  }
+  return stateLoadPromise;
+}
+
 async function writeState(value) {
   const body = JSON.stringify(value);
   if (body.length > KV_LIMIT) throw new Error('The saved selection is too large.');
@@ -51,26 +68,55 @@ async function writeState(value) {
   if (!response.ok) throw new Error('Unable to save the model selection.');
 }
 
-async function readMagpieCatalog(session) {
-  if (!session) throw new Error('No Cindy session is available for the Magpie catalog.');
-  const raw = await cindy.host.call('cindy_helper', 'get_session_tool_catalog', {
-    session_id: session,
-    method: 'readMcpServerTools',
-    server_name: 'magpie-image'
-  });
-  const reply = unwrap(raw);
-  const tools = reply?.result?.tools ?? reply?.tools ?? [];
-  const imageTool = tools.find(tool => tool?.name === 'generate_image');
-  const field = imageTool?.inputSchema?.properties?.model;
-  const models = [...new Set((field?.enum ?? []).map(modelId).filter(Boolean))];
-  if (!models.length) throw new Error('Magpie Image has not advertised any selectable image models for this session.');
+function validCatalogCache(value) {
+  return value && Array.isArray(value.models) && value.models.length &&
+    typeof value.cachedAt === 'number' && Date.now() - value.cachedAt < MODEL_CACHE_TTL_MS;
+}
 
-  const state = await readState();
+async function updateState(mutator) {
+  const operation = stateWriteQueue.then(async () => {
+    const current = await getState();
+    const next = mutator(current);
+    await writeState(next);
+    stateCache = next;
+    return next;
+  });
+  stateWriteQueue = operation.catch(() => undefined);
+  return operation;
+}
+
+async function readMagpieCatalog(session, forceRefresh = false) {
+  if (!session) throw new Error('No Cindy session is available for the Magpie catalog.');
+  let state = await getState();
+  let directory = catalogMemoryCache.get(session) || state.catalogs?.[session];
+
+  if (forceRefresh || !validCatalogCache(directory)) {
+    const raw = await cindy.host.call('cindy_helper', 'get_session_tool_catalog', {
+      session_id: session,
+      method: 'readMcpServerTools',
+      server_name: 'magpie-image'
+    });
+    const reply = unwrap(raw);
+    const tools = reply?.result?.tools ?? reply?.tools ?? [];
+    const imageTool = tools.find(tool => tool?.name === 'generate_image');
+    const field = imageTool?.inputSchema?.properties?.model;
+    const models = [...new Set((field?.enum ?? []).map(modelId).filter(Boolean))];
+    if (!models.length) throw new Error('Magpie Image has not advertised any selectable image models for this session.');
+    const description = typeof field?.description === 'string' ? field.description : '';
+    const defaultMatch = description.match(/(?:now|current(?:ly)?)\s+([^\s,)]+\/[^\s,)]+)/i);
+    const configuredDefault = defaultMatch && models.includes(defaultMatch[1]) ? defaultMatch[1] : null;
+    directory = { models, configuredDefault, cachedAt: Date.now() };
+    catalogMemoryCache.set(session, directory);
+    state = await updateState(current => ({
+      ...current,
+      catalogs: { ...(current.catalogs || {}), [session]: directory }
+    }));
+  }
+
+  const models = directory.models;
   const saved = modelId(state.selections?.[session]);
   const selected = saved && models.includes(saved) ? saved : null;
-  const description = typeof field?.description === 'string' ? field.description : '';
-  const defaultMatch = description.match(/(?:now|current(?:ly)?)\s+([^\s,)]+\/[^\s,)]+)/i);
-  const configuredDefault = defaultMatch && models.includes(defaultMatch[1]) ? defaultMatch[1] : null;
+  const configuredDefault = directory.configuredDefault;
   const groups = Object.entries(models.reduce((map, id) => {
     const { provider, name } = splitModel(id);
     (map[provider] ||= []).push({ id, name });
@@ -78,7 +124,7 @@ async function readMagpieCatalog(session) {
   }, {})).map(([provider, items]) => ({ provider, items }));
 
   await updateNativeModelStatus(session, selected || configuredDefault);
-  return { models, groups, selected, configuredDefault };
+  return { models, groups, selected, configuredDefault, cached: Date.now() - directory.cachedAt < MODEL_CACHE_TTL_MS };
 }
 
 function result(data) {
@@ -89,17 +135,18 @@ async function handle(msg) {
   const args = msg.args || {};
   const session = sessionId(args);
 
-  if (msg.tool === 'catalog') return result(await readMagpieCatalog(session));
+  if (msg.tool === 'catalog') return result(await readMagpieCatalog(session, Boolean(args.force)));
 
   if (msg.tool === 'choose') {
     const model = String(args.model ?? '').trim();
     const catalog = await readMagpieCatalog(session);
     if (model && !catalog.models.includes(model)) throw new Error('That model is no longer advertised by Magpie Image. Refresh the catalog and choose again.');
-    const state = await readState();
-    state.selections = { ...(state.selections || {}) };
-    if (model) state.selections[session] = model;
-    else delete state.selections[session];
-    await writeState(state);
+    await updateState(state => {
+      const next = { ...state, selections: { ...(state.selections || {}) } };
+      if (model) next.selections[session] = model;
+      else delete next.selections[session];
+      return next;
+    });
     await updateNativeModelStatus(session, model || catalog.configuredDefault);
     return result({ selected: model || null, followsDefault: !model });
   }
@@ -126,6 +173,14 @@ async function handle(msg) {
 }
 
 cindy.onHostMessage(async msg => {
+  if (msg.type === 'ui-consumers') {
+    const session = msg.sessionId || msg.session_id;
+    if (session) {
+      const state = await getState();
+      await updateNativeModelStatus(session, modelId(state.selections?.[session]) || null);
+    }
+    return;
+  }
   if (msg.type !== 'tool-call') return;
   try {
     await cindy.send({ type: 'tool-result', callId: msg.callId, ok: true, result: await handle(msg) });
