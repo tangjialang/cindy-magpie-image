@@ -1,0 +1,9 @@
+.cindy
+*.cindy
+generated-images/
+*.png
+*.jpg
+*.jpeg
+*.webp
+node_modules/
+.env*
