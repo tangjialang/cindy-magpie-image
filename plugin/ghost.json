@@ -1,0 +1,163 @@
+{
+    "schemaVersion":  3,
+    "minCindyVersion":  "0.1.184",
+    "id":  "magpie-image-picker",
+    "name":  "Magpie Image",
+    "description":  "Browse the image models advertised by Magpie, choose one for the current conversation, and pass that selection to image generation.",
+    "whenToUse":  "Use when the user wants to choose, inspect, or use an image model exposed by Magpie Image.",
+    "version":  "1.2.1",
+    "releaseNotes":  "Fixes model selection so choosing a Magpie image model only updates the saved selection and host status, without sending a chat message.",
+    "kind":  "chip",
+    "entry":  "main.js",
+    "agent":  {
+                  "hostTools":  [
+                                    "control"
+                                ]
+              },
+    "tools":  [
+                  {
+                      "name":  "catalog",
+                      "description":  "Read the image models currently advertised by Magpie Image for this conversation. The result is a live catalog and may change when Magpie connections change.",
+                      "parameters":  {
+                                         "type":  "object",
+                                         "properties":  {
+                                                            "session":  {
+                                                                            "type":  "string",
+                                                                            "description":  "Current Cindy session id."
+                                                                        }
+                                                        }
+                                     }
+                  },
+                  {
+                      "name":  "complete",
+                      "description":  "Provide slash or at-sign completion items from the live Magpie image model catalog.",
+                      "parameters":  {
+                                         "type":  "object",
+                                         "properties":  {
+                                                            "query":  {
+                                                                          "type":  "string"
+                                                                      },
+                                                            "trigger":  {
+                                                                            "type":  "string",
+                                                                            "enum":  [
+                                                                                         "/",
+                                                                                         "@"
+                                                                                     ]
+                                                                        },
+                                                            "session":  {
+                                                                            "type":  "string"
+                                                                        }
+                                                        }
+                                     }
+                  },
+                  {
+                      "name":  "choose",
+                      "description":  "Save the selected live Magpie image model for the current conversation. Pass an empty model to follow Magpie\u0027s default.",
+                      "parameters":  {
+                                         "type":  "object",
+                                         "properties":  {
+                                                            "session":  {
+                                                                            "type":  "string"
+                                                                        },
+                                                            "model":  {
+                                                                          "type":  "string",
+                                                                          "description":  "Exact provider/model id from the live catalog. Empty string follows Magpie\u0027s default."
+                                                                      }
+                                                        },
+                                         "required":  [
+                                                          "model"
+                                                      ]
+                                     }
+                  },
+                  {
+                      "name":  "resolve_image_model",
+                      "description":  "Resolve the current conversation\u0027s selected Magpie image model. If a model is selected, pass the returned model value unchanged to Magpie Image generate_image. If no model is selected, omit the model argument and let Magpie use its configured default.",
+                      "parameters":  {
+                                         "type":  "object",
+                                         "properties":  {
+
+                                                        }
+                                     }
+                  }
+              ],
+    "mcpApps":  {
+                    "ui":  {
+                               "resources":  [
+                                                 {
+                                                     "uri":  "ui://magpie-image-picker/list",
+                                                     "file":  "picker.html",
+                                                     "initialHeight":  420,
+                                                     "prefersBorder":  true
+                                                 }
+                                             ],
+                               "tools":  {
+                                             "catalog":  {
+                                                             "resourceUri":  "ui://magpie-image-picker/list",
+                                                             "visibility":  [
+                                                                                "app"
+                                                                            ]
+                                                         },
+                                             "complete":  {
+                                                              "resourceUri":  "ui://magpie-image-picker/list",
+                                                              "visibility":  [
+                                                                                 "app"
+                                                                             ]
+                                                          },
+                                             "choose":  {
+                                                            "resourceUri":  "ui://magpie-image-picker/list",
+                                                            "visibility":  [
+                                                                               "app"
+                                                                           ]
+                                                        },
+                                             "resolve_image_model":  {
+                                                                         "resourceUri":  "ui://magpie-image-picker/list",
+                                                                         "visibility":  [
+                                                                                            "model"
+                                                                                        ]
+                                                                     }
+                                         }
+                           },
+                    "host":  {
+                                 "views":  [
+                                               {
+                                                   "id":  "picker",
+                                                   "title":  "Magpie Image",
+                                                   "resourceUri":  "ui://magpie-image-picker/list",
+                                                   "scope":  "task"
+                                               }
+                                           ],
+                                 "contributions":  [
+                                                       {
+                                                           "id":  "picker-button",
+                                                           "title":  "Magpie Image",
+                                                           "position":  "composer.toolbar",
+                                                           "view":  "picker",
+                                                           "presentation":  "popover"
+                                                       },
+                                                       {
+                                                           "id":  "model-status",
+                                                           "title":  "Magpie Image",
+                                                           "position":  "statusbar.trailing",
+                                                           "kind":  "status",
+                                                           "visible":  false
+                                                       },
+                                                       {
+                                                           "id":  "complete-slash",
+                                                           "title":  "Magpie Image",
+                                                           "position":  "composer.completion",
+                                                           "tool":  "complete",
+                                                           "trigger":  "/"
+                                                       },
+                                                       {
+                                                           "id":  "complete-at",
+                                                           "title":  "Magpie Image",
+                                                           "position":  "composer.completion",
+                                                           "tool":  "complete",
+                                                           "trigger":  "@"
+                                                       }
+                                                   ]
+                             }
+                },
+    "sessionContext":  true,
+    "command":  "magpie-image-picker"
+}
