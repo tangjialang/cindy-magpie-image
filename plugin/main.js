@@ -4,6 +4,7 @@ let stateWriteQueue = Promise.resolve();
 let stateCache;
 let stateLoadPromise;
 const catalogMemoryCache = new Map();
+let activeSession;
 
 function textFromReply(reply) {
   const block = reply?.content?.find(item => item.type === 'text');
@@ -41,6 +42,12 @@ async function updateNativeModelStatus(session, model) {
     await cindy.ui.updateContribution('picker-button', () => ({ title }), target);
     await cindy.ui.updateContribution('model-status', () => ({ title: 'Magpie Image', value, visible: true }), target);
   } catch { /* The picker and resolver remain usable when the host has no active consumer. */ }
+}
+
+async function syncActiveStatus(session) {
+  if (!session) return;
+  const state = await getState();
+  await updateNativeModelStatus(session, modelId(state.selections?.[session]) || null);
 }
 
 async function readState() {
@@ -127,6 +134,11 @@ async function readMagpieCatalog(session, forceRefresh = false) {
   return { models, groups, selected, configuredDefault, cached: Date.now() - directory.cachedAt < MODEL_CACHE_TTL_MS };
 }
 
+async function refreshCatalogInBackground(session) {
+  if (!session) return;
+  try { await readMagpieCatalog(session, true); } catch { /* Cached status remains available when Magpie is unavailable. */ }
+}
+
 function result(data) {
   return { structuredContent: data, content: [{ type: 'text', text: JSON.stringify(data) }] };
 }
@@ -173,11 +185,16 @@ async function handle(msg) {
 }
 
 cindy.onHostMessage(async msg => {
-  if (msg.type === 'ui-consumers') {
-    const session = msg.sessionId || msg.session_id;
-    if (session) {
-      const state = await getState();
-      await updateNativeModelStatus(session, modelId(state.selections?.[session]) || null);
+  if (msg.type === 'event') {
+    const session = msg.data?.sessionId;
+    if (msg.name === 'did-session-switched' || msg.name === 'did-session-created') {
+      activeSession = session;
+      await syncActiveStatus(session);
+    }
+    if (msg.name === 'did-turn-start' || msg.name === 'did-turn-end') {
+      activeSession = session;
+      await syncActiveStatus(session);
+      void refreshCatalogInBackground(session);
     }
     return;
   }
