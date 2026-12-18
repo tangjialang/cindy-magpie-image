@@ -6,11 +6,12 @@
     "icon":  "assets/icon.png",
     "description":  "Browse the image models advertised by Magpie, choose one for the current conversation, and pass that selection to image generation.",
     "whenToUse":  "Use when the user wants to choose, inspect, or use an image model exposed by Magpie Image.",
-    "version":  "1.6.0",
-    "releaseNotes":  "Adds a ready-to-send Magpie Image instruction to the current composer when a model is selected, without sending automatically.",
+    "version":  "1.8.0",
+    "releaseNotes":  "Fixes composer draft insertion through the host UI API and syncs the external model status after ordinary messages.",
     "launch":  "resident",
     "subscribe":  {
                       "topics":  [
+                                     "message",
                                      "session",
                                      "turn"
                                  ]
@@ -94,7 +95,7 @@
                                                  {
                                                      "uri":  "ui://magpie-image-picker/list",
                                                      "file":  "picker.html",
-                                                     "initialHeight":  420,
+                                                     "initialHeight":  300,
                                                      "prefersBorder":  true
                                                  }
                                              ],
