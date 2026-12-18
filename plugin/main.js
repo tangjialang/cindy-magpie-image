@@ -33,6 +33,17 @@ function splitModel(id) {
   return { provider: id.slice(0, slash), name: id.slice(slash + 1) };
 }
 
+function knownDefaultModel(state) {
+  if (modelId(state.defaultModel)) return state.defaultModel;
+  const entries = Object.values(state.catalogs || {});
+  const cached = entries.find(entry => modelId(entry?.configuredDefault));
+  if (cached) return cached.configuredDefault;
+  for (const entry of catalogMemoryCache.values()) {
+    if (modelId(entry?.configuredDefault)) return entry.configuredDefault;
+  }
+  return null;
+}
+
 async function updateNativeModelStatus(session, model, fallbackModel = null) {
   if (!cindy.ui?.updateContribution) return;
   const shownModel = model || fallbackModel;
@@ -45,11 +56,19 @@ async function updateNativeModelStatus(session, model, fallbackModel = null) {
   } catch { /* The picker and resolver remain usable when the host has no active consumer. */ }
 }
 
+async function writeComposerInstruction(session, model) {
+  if (!session || !model || !cindy.ui?.draft) return;
+  const text = 'Use Magpie Image to generate an image with model=' + model + '. Describe the image in this message.';
+  try {
+    await cindy.ui.draft({ mode: 'append', text }, { sessionId: session });
+  } catch { /* Selection remains saved when the task has no editable composer. */ }
+}
+
 async function syncActiveStatus(session) {
   if (!session) return;
   const state = await getState();
   const cached = catalogMemoryCache.get(session) || state.catalogs?.[session];
-  await updateNativeModelStatus(session, modelId(state.selections?.[session]) || null, cached?.configuredDefault || state.defaultModel || null);
+  await updateNativeModelStatus(session, modelId(state.selections?.[session]) || null, cached?.configuredDefault || knownDefaultModel(state));
 }
 
 async function readState() {
@@ -127,6 +146,9 @@ async function readMagpieCatalog(session, forceRefresh = false) {
   const saved = modelId(state.selections?.[session]);
   const selected = saved && models.includes(saved) ? saved : null;
   const configuredDefault = directory.configuredDefault;
+  if (configuredDefault && state.defaultModel !== configuredDefault) {
+    state = await updateState(current => ({ ...current, defaultModel: configuredDefault }));
+  }
   const groups = Object.entries(models.reduce((map, id) => {
     const { provider, name } = splitModel(id);
     (map[provider] ||= []).push({ id, name });
@@ -163,6 +185,7 @@ async function handle(msg) {
       return next;
     });
     await updateNativeModelStatus(session, model || catalog.configuredDefault);
+    await writeComposerInstruction(session, model || catalog.configuredDefault);
     return result({ selected: model || null, followsDefault: !model });
   }
 
