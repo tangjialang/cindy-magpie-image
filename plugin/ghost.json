@@ -3,10 +3,18 @@
     "minCindyVersion":  "0.1.184",
     "id":  "magpie-image-picker",
     "name":  "Magpie Image",
+    "icon":  "assets/icon.png",
     "description":  "Browse the image models advertised by Magpie, choose one for the current conversation, and pass that selection to image generation.",
     "whenToUse":  "Use when the user wants to choose, inspect, or use an image model exposed by Magpie Image.",
-    "version":  "1.3.0",
-    "releaseNotes":  "Caches the live Magpie image catalog per conversation, refreshes it only on demand, and tightens the model picker layout.",
+    "version":  "1.4.0",
+    "releaseNotes":  "Keeps the selected image model visible after ordinary conversation turns by using Cindy session and turn subscriptions, and keeps the cached picker fast.",
+    "launch":  "resident",
+    "subscribe":  {
+                       "topics":  [
+                                      "session",
+                                      "turn"
+                                  ]
+                   },
     "kind":  "chip",
     "entry":  "main.js",
     "agent":  {
