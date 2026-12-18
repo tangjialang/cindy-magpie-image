@@ -56,13 +56,6 @@ async function updateNativeModelStatus(session, model, fallbackModel = null) {
   } catch { /* The picker and resolver remain usable when the host has no active consumer. */ }
 }
 
-async function writeComposerInstruction(session, model) {
-  if (!session || !model || !cindy.ui?.draft) return;
-  const text = 'Use Magpie Image to generate an image with model=' + model + '. Describe the image in this message.';
-  try {
-    await cindy.ui.draft({ mode: 'append', text }, { sessionId: session });
-  } catch { /* Selection remains saved when the task has no editable composer. */ }
-}
 
 async function syncActiveStatus(session) {
   if (!session) return;
@@ -185,7 +178,6 @@ async function handle(msg) {
       return next;
     });
     await updateNativeModelStatus(session, model || catalog.configuredDefault);
-    await writeComposerInstruction(session, model || catalog.configuredDefault);
     return result({ selected: model || null, followsDefault: !model });
   }
 
@@ -213,6 +205,11 @@ async function handle(msg) {
 cindy.onHostMessage(async msg => {
   if (msg.type === 'event') {
     const session = msg.data?.sessionId;
+    if (msg.name === 'did-message-created') {
+      activeSession = session;
+      await syncActiveStatus(session);
+      return;
+    }
     if (msg.name === 'did-session-switched' || msg.name === 'did-session-created') {
       activeSession = session;
       await syncActiveStatus(session);
