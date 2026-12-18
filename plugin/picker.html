@@ -51,7 +51,7 @@ h1 { margin: 0; font-size: 16px; letter-spacing: -.02em; }
 <script type="module">
 import { App } from '@modelcontextprotocol/ext-apps';
 
-const app = new App({ name: 'Magpie Image', version: '1.4.0' }, {}, { autoResize: true });
+const app = new App({ name: 'Magpie Image', version: '1.5.0' }, {}, { autoResize: true });
 const providersElement = document.querySelector('#providers');
 const modelsElement = document.querySelector('#models');
 const searchElement = document.querySelector('#search');
@@ -59,7 +59,7 @@ const statusElement = document.querySelector('#status');
 const refreshButton = document.querySelector('#refresh');
 const defaultButton = document.querySelector('#default');
 let catalog;
-let activeProvider = 'all';
+let activeProvider = 'gpt-newapi';
 
 function session() { return app.getHostContext()?.cindy?.source?.sessionId || ''; }
 function showStatus(text) { statusElement.textContent = text; }
@@ -102,10 +102,19 @@ function renderModels() {
 }
 function render() { renderProviders(); renderModels(); }
 async function load(force = false) {
-  refreshButton.disabled = true; showStatus('正在读取 Magpie 模型…');
-  try { catalog = await call('catalog', { session: session(), force }); if (!catalog.groups.some(group => group.provider === activeProvider)) activeProvider = 'all'; render(); showStatus(catalog.selected ? '当前选择：' + catalog.selected : '当前跟随 Magpie 默认模型。'); }
-  catch (error) { showStatus(error.message); }
-  finally { refreshButton.disabled = false; }
+  refreshButton.disabled = true;
+  if (!catalog) showStatus('Loading Magpie models...');
+  try {
+    const next = await call('catalog', { session: session(), force });
+    catalog = next;
+    if (!catalog.groups.some(group => group.provider === activeProvider)) activeProvider = catalog.configuredDefault?.split('/')[0] || 'all';
+    render();
+    showStatus(catalog.selected || catalog.configuredDefault || 'Following Magpie default');
+  } catch (error) {
+    if (!catalog) showStatus(error.message);
+  } finally {
+    refreshButton.disabled = false;
+  }
 }
 async function choose(model) {
   for (const button of modelsElement.querySelectorAll('button')) button.disabled = true; defaultButton.disabled = true;
