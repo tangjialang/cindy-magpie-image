@@ -33,10 +33,11 @@ function splitModel(id) {
   return { provider: id.slice(0, slash), name: id.slice(slash + 1) };
 }
 
-async function updateNativeModelStatus(session, model) {
+async function updateNativeModelStatus(session, model, fallbackModel = null) {
   if (!cindy.ui?.updateContribution) return;
-  const title = model ? 'Magpie · ' + model : 'Magpie · default';
-  const value = model || 'default';
+  const shownModel = model || fallbackModel;
+  const title = shownModel ? 'Magpie · ' + shownModel : 'Magpie · default';
+  const value = shownModel || 'default';
   const target = session ? { sessionId: session } : undefined;
   try {
     await cindy.ui.updateContribution('picker-button', () => ({ title }), target);
@@ -47,7 +48,8 @@ async function updateNativeModelStatus(session, model) {
 async function syncActiveStatus(session) {
   if (!session) return;
   const state = await getState();
-  await updateNativeModelStatus(session, modelId(state.selections?.[session]) || null);
+  const cached = catalogMemoryCache.get(session) || state.catalogs?.[session];
+  await updateNativeModelStatus(session, modelId(state.selections?.[session]) || null, cached?.configuredDefault || state.defaultModel || null);
 }
 
 async function readState() {
@@ -116,7 +118,8 @@ async function readMagpieCatalog(session, forceRefresh = false) {
     catalogMemoryCache.set(session, directory);
     state = await updateState(current => ({
       ...current,
-      catalogs: { ...(current.catalogs || {}), [session]: directory }
+      catalogs: { ...(current.catalogs || {}), [session]: directory },
+      defaultModel: configuredDefault || current.defaultModel || null
     }));
   }
 
@@ -130,7 +133,7 @@ async function readMagpieCatalog(session, forceRefresh = false) {
     return map;
   }, {})).map(([provider, items]) => ({ provider, items }));
 
-  await updateNativeModelStatus(session, selected || configuredDefault);
+    await updateNativeModelStatus(session, selected, configuredDefault);
   return { models, groups, selected, configuredDefault, cached: Date.now() - directory.cachedAt < MODEL_CACHE_TTL_MS };
 }
 
@@ -190,11 +193,11 @@ cindy.onHostMessage(async msg => {
     if (msg.name === 'did-session-switched' || msg.name === 'did-session-created') {
       activeSession = session;
       await syncActiveStatus(session);
+      void refreshCatalogInBackground(session);
     }
     if (msg.name === 'did-turn-start' || msg.name === 'did-turn-end') {
       activeSession = session;
       await syncActiveStatus(session);
-      void refreshCatalogInBackground(session);
     }
     return;
   }
