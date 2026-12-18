@@ -6,15 +6,15 @@
     "icon":  "assets/icon.png",
     "description":  "Browse the image models advertised by Magpie, choose one for the current conversation, and pass that selection to image generation.",
     "whenToUse":  "Use when the user wants to choose, inspect, or use an image model exposed by Magpie Image.",
-    "version":  "1.5.0",
-    "releaseNotes":  "Shows the Magpie default model for new conversations, keeps the cached picker responsive during refresh, and improves the compact provider view.",
+    "version":  "1.6.0",
+    "releaseNotes":  "Adds a ready-to-send Magpie Image instruction to the current composer when a model is selected, without sending automatically.",
     "launch":  "resident",
     "subscribe":  {
-                       "topics":  [
-                                      "session",
-                                      "turn"
-                                  ]
-                   },
+                      "topics":  [
+                                     "session",
+                                     "turn"
+                                 ]
+                  },
     "kind":  "chip",
     "entry":  "main.js",
     "agent":  {
@@ -163,7 +163,10 @@
                                                            "tool":  "complete",
                                                            "trigger":  "@"
                                                        }
-                                                   ]
+                                                   ],
+                                 "capabilities":  [
+                                                      "draft"
+                                                  ]
                              }
                 },
     "sessionContext":  true,
