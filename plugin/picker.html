@@ -23,14 +23,14 @@ h1 { margin: 0; font-size: 16px; letter-spacing: -.02em; }
 .provider-tabs { display: flex; gap: 4px; overflow-x: auto; padding: 1px 0 6px; scrollbar-width: thin; }
 .provider-tab { flex: 0 0 auto; min-height: 27px; padding: 4px 9px; border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--color-text-secondary, GrayText); }
 .provider-tab:hover, .provider-tab.active { border-color: var(--color-border-primary, GrayText); background: var(--color-background-secondary, Canvas); color: var(--color-text-primary, CanvasText); }
-.model-list { display: grid; gap: 5px; max-height: 390px; overflow-y: auto; padding: 1px 1px 2px; }
-.model-card { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 8px; align-items: center; width: 100%; min-height: 56px; padding: 7px 8px; border: 1px solid var(--color-border-primary, GrayText); border-radius: 8px; background: var(--color-background-secondary, Canvas); text-align: left; transition: border-color .12s ease, background .12s ease; }
+.model-list { display: grid; gap: 3px; max-height: 240px; overflow-y: auto; padding: 1px 1px 2px; }
+.model-card { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 7px; align-items: center; width: 100%; min-height: 38px; padding: 5px 7px; border: 1px solid var(--color-border-primary, GrayText); border-radius: 7px; background: var(--color-background-secondary, Canvas); text-align: left; transition: border-color .12s ease, background .12s ease; }
 .model-card:hover { border-color: var(--color-accent, Highlight); }
 .model-card.selected { border-color: var(--color-accent, Highlight); background: color-mix(in srgb, var(--color-accent, Highlight) 10%, var(--color-background-secondary, Canvas)); }
-.model-icon { display: grid; place-items: center; width: 25px; height: 25px; border: 1px solid var(--color-border-primary, GrayText); border-radius: 7px; font-size: 11px; font-weight: 700; }
+.model-icon { display: grid; place-items: center; width: 21px; height: 21px; border: 1px solid var(--color-border-primary, GrayText); border-radius: 6px; font-size: 10px; font-weight: 700; }
 .model-copy { min-width: 0; }
-.model-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
-.model-id { display: block; margin-top: 1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-secondary, GrayText); font-size: 10px; }
+.model-name { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 650; }
+.model-id { display: none; }
 .model-source { display: none; }
 .model-state { color: var(--color-accent, Highlight); font-size: 16px; }
 .default-mark { display: inline-block; margin-left: 5px; border: 1px solid var(--color-border-primary, GrayText); border-radius: 999px; padding: 1px 5px; color: var(--color-text-secondary, GrayText); font-size: 10px; font-weight: 500; vertical-align: 1px; }
@@ -51,7 +51,7 @@ h1 { margin: 0; font-size: 16px; letter-spacing: -.02em; }
 <script type="module">
 import { App } from '@modelcontextprotocol/ext-apps';
 
-const app = new App({ name: 'Magpie Image', version: '1.6.0' }, {}, { autoResize: true });
+const app = new App({ name: 'Magpie Image', version: '1.7.0' }, {}, { autoResize: true });
 const providersElement = document.querySelector('#providers');
 const modelsElement = document.querySelector('#models');
 const searchElement = document.querySelector('#search');
@@ -89,7 +89,7 @@ function renderModels() {
   const groups = visibleGroups();
   if (!groups.length) { const empty = document.createElement('div'); empty.id = 'empty'; empty.textContent = '没有匹配的模型。'; modelsElement.append(empty); return; }
   for (const group of groups) for (const item of group.items) {
-    const card = document.createElement('button'); card.type = 'button'; card.className = 'model-card' + (item.id === catalog.selected ? ' selected' : ''); card.setAttribute('aria-pressed', item.id === catalog.selected ? 'true' : 'false');
+    const card = document.createElement('button'); card.type = 'button'; card.className = 'model-card' + (item.id === catalog.selected ? ' selected' : ''); card.setAttribute('aria-pressed', item.id === catalog.selected ? 'true' : 'false'); card.title = item.id;
     const icon = document.createElement('span'); icon.className = 'model-icon'; icon.textContent = 'M';
     const copy = document.createElement('span'); copy.className = 'model-copy';
     const name = document.createElement('span'); name.className = 'model-name'; name.textContent = modelName(item.id);
@@ -121,6 +121,11 @@ async function choose(model) {
   try {
     const saved = await call('choose', { session: session(), model }); catalog.selected = saved.selected;
     try { await app.updateModelContext({ structuredContent: { magpieImageModel: saved.selected, followsMagpieDefault: saved.followsDefault } }); } catch { /* The saved selection remains available to the resolver. */ }
+    if (model || catalog.configuredDefault) {
+      const instruction = 'Use Magpie Image to generate an image with model=' + (model || catalog.configuredDefault) + '. Describe the image in this message.';
+      const draftResult = await call('cindy.ui.draft', { mode: 'append', text: instruction });
+      if (draftResult?.isError) throw new Error('当前输入框不可编辑，未能填入 Magpie 指令。');
+    }
     render(); showStatus(model ? '已选择：' + model : '已恢复 Magpie 默认模型。');
   } catch (error) { showStatus(error.message); }
   finally { for (const button of modelsElement.querySelectorAll('button')) button.disabled = false; defaultButton.disabled = false; }
