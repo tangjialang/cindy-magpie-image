@@ -6,8 +6,8 @@
     "icon":  "assets/icon.png",
     "description":  "Browse the image models advertised by Magpie, choose one for the current conversation, and pass that selection to image generation.",
     "whenToUse":  "Use when the user wants to choose, inspect, or use an image model exposed by Magpie Image.",
-    "version":  "1.8.0",
-    "releaseNotes":  "Fixes composer draft insertion through the host UI API and syncs the external model status after ordinary messages.",
+    "version":  "1.9.0",
+    "releaseNotes":  "Declares the host draft tool used by the picker, fixes model selection opening and composer insertion errors.",
     "launch":  "resident",
     "subscribe":  {
                       "topics":  [
