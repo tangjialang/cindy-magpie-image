@@ -51,7 +51,7 @@ h1 { margin: 0; font-size: 16px; letter-spacing: -.02em; }
 <script type="module">
 import { App } from '@modelcontextprotocol/ext-apps';
 
-const app = new App({ name: 'Magpie Image', version: '1.7.0' }, {}, { autoResize: true });
+const app = new App({ name: 'Magpie Image', version: '1.9.0' }, {}, { autoResize: true });
 const providersElement = document.querySelector('#providers');
 const modelsElement = document.querySelector('#models');
 const searchElement = document.querySelector('#search');
@@ -103,6 +103,11 @@ function renderModels() {
 function render() { renderProviders(); renderModels(); }
 async function load(force = false) {
   refreshButton.disabled = true;
+  if (!session()) {
+    showStatus('等待当前 Cindy 对话就绪…');
+    refreshButton.disabled = false;
+    return;
+  }
   if (!catalog) showStatus('Loading Magpie models...');
   try {
     const next = await call('catalog', { session: session(), force });
@@ -133,9 +138,13 @@ async function choose(model) {
 searchElement.addEventListener('input', render);
 refreshButton.onclick = () => load(true);
 defaultButton.onclick = () => choose('');
-app.onhostcontextchanged = () => { applyTheme(); render(); };
+app.onhostcontextchanged = () => {
+  applyTheme();
+  render();
+  if (!catalog && session()) void load();
+};
 app.onteardown = async () => ({});
-try { await app.connect(); applyTheme(); await load(); }
+try { await app.connect(); applyTheme(); render(); await load(); }
 catch (error) { showStatus('无法连接 Cindy：' + error.message); }
 </script>
 </html>
